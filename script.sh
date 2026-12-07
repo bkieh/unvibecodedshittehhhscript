@@ -5,43 +5,63 @@ linux_version="$PRETTY_NAME"
 ID="$ID"
 LOGFILE="./$(date '+%Y-%m-%d-%H:%M:%S').log"
 
+if [ "$EUID" -ne 0 ];
+then echo "NOT RUNNING AS ROOT. CANNOT (laziness) MAKE ANY REAL CHANGES."
+	root=0
+else
+	root=1
+fi
+
+
 echo "PROPERTY OF BKIEH AND BKIEH ONLY." | tee $LOGFILE >/dev/null
 echo " " | tee -a "$LOGFILE" > /dev/null
 echo " " | tee -a "$LOGFILE" > /dev/null
 echo " " | tee -a "$LOGFILE" > /dev/null
 
+passwordPolicy () {
+	if [[ -f "/etc/pam.d/common-password" ]]; then
+			if grep -qE '^[^#]minlen=12([^0-9]|$)' etc/pam.d/common-password; then
+				log "Minimum password length set!"
+			else
+				if [ root -eq 1 ]; then
+					log "pam.d/common-password probably does not exist"
+				else
+					log "pam.d/common-password probably doesn't exist, or maybe root has something to do with it."
+				fi
+			fi
+	fi
+
+
+}
+
 update() {
-	sudo apt get update
-
-	if [[ "$ID" = "ubuntu" ]]; then
-		sudo apt install unattended-upgrades
-		sudo dkpg-reconfigure unattended-upgrades
-	elif [[ "$ID" == "linuxmint" ]]; then 
-		sudo apt install unattended-upgrades
-		log ""
-		log "Displaying Sources!"
-		log ""
-		if  logAction cat /etc/apt/sources.list ; then
-			cat /etc/apt/sources.list
-			log ""
-			log "Edit sources at /etc/apt/sources.list"
-			log ""
+	log "Updating!"
+	sudo apt update -y
+	log "Updating!"
+	sudo apt upgrade -y
+	sudo apt install unattended-upgrades
+	sudo dpkg-reconfigure unattended-upgrades
+	log "Displaying Sources!"
+	if  [ -f /etc/apt/sources.list ]; then
+		logAction cat /etc/apt/sources.list
+		cat /etc/apt/sources.list
+		log "Edit sources at /etc/apt/sources.list"
+	else
+		if [ -f /etc/apt/sources.list.d/ ]; then 
+			logAction cat /etc/apt/sources.list.d
+			cat /etc/apt/sources.list.d
+			log "Edit sources at /etc/apt/sources.list.d"
 		else
-			log ""
 			log "Source file may not exist!"
-			log ""
-
-
 		fi
-
 	fi
 
 }
 
 log() {
+	echo " " | tee -a "$LOGFILE"
 	echo "$*" | tee -a "$LOGFILE"
-	echo " " | tee -a "$LOGFILE" > /dev/null
-
+	echo " " | tee -a "$LOGFILE"
 }
 
 logAction() {
@@ -53,14 +73,22 @@ logAction() {
 
 findMiscFiles() {
 	local confirm="n"
-	logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) > /dev/null
-	read -r -p "Do you want to delete all misc files? (y/n) " confirm
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log "Delete Aborted"
-		return 1;
+	if [ $root -eq 1 ]; then 
+		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) > /dev/null
+		read -r -p "Do you want to delete all misc files? (y/n) " confirm
+		if [[ "${confirm,,}" != "y" ]]; then 
+			log "Delete Aborted"
+			return 1;
 		
+		fi
+		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete > /dev/null
+	else
+		log "Since script is not running as root, no deletion of mp3s outside of this user!"
+
+		logAction find /home -name "*.mp3" -o -name "*.mp4"
+
+		log "Locations Logged!"
 	fi
-	logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete > /dev/null
 }
 
 deleteUser() {
@@ -290,7 +318,23 @@ printUser() {
 printUsers() {
 	while IFS=: read -r user _ uid _ <&3; do
 		if [ $uid -ge 1000 ] && [ $uid -lt 65534 ]; then
-			printUser "$user" 
+			if [ $root -eq 1 ]; then 
+				printUser "$user"
+			else 
+				local sudo_user=0 result value
+				result=$(id -nG "$user")
+				if  echo "$result" | grep -qwE 'sudo|wheel|admin' > /dev/null;  then
+					((sudo_user++))
+				fi
+
+				if [ $sudo_user -eq 1 ]; then
+					log "${user} is sudo"
+				else 
+					log "${user} is not sudo"
+				fi
+			fi
+
+
 		fi
 	done 3< /etc/passwd
 }
@@ -332,8 +376,8 @@ if [[ "$linux_version" = "Linux Mint" ]]
 then
 	hardenLinuxMint
 else
-	findMiscFiles
-	printUsers
+	passwordPolicy
+	update
 fi
 
 
