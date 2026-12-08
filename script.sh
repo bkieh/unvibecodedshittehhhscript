@@ -38,12 +38,25 @@ passwordPolicy () {
 
 }
 
+confirm () {
+	local prompt="$1"
+	local exitMsg="$2"
+	local confirm="n"
+	read -r -p "$prompt (y/n) " confirm
+				if [[ "${confirm,,}" != "y" ]]; then 
+					log "$exitMsg"
+					return 1
+				fi
+				return 0
+
+}
+
 checkSSH () {
 	local directory="/etc/ssh/sshd_config"
 	if [[ -f "$directory" ]]; then
 		local setValue="false"
-		local checks=("LoginGraceTime" "PermitRootLogin" "Protocol" "PermitEmptyPasswords" "PasswordAuthentication" "X11Forwarding" "UsePam" "UsePrivilegeSeparation")
-		local properValue=("60" "no" "2" "no" "yes" "no" "yes" "yes")
+		local checks=("LoginGraceTime" "PermitRootLogin" "PermitEmptyPasswords" "PasswordAuthentication" "X11Forwarding" "UsePam")
+		local properValue=("60" "no" "no" "yes" "no" "yes")
 		local length=${#checks[@]}
 	for ((i = 0; i < length; i++)); do
 		local check=${checks[i]}
@@ -52,29 +65,21 @@ checkSSH () {
 			log "$check not set."
 			if [[ $root -eq 1 ]]; then
 			local confirm="n"
-			read -r -p "$check set as ${setValue}. Do you want to fix? (y/n)" confirm
-				if [[ "${confirm,,}" != "y" ]]; then 
-					log "$check value change aborted"
-					continue
-				fi
-
+			if confirm "$check not set. Do you want to fix?" "Did not set $check!"; then 
 				local replaceeText="$check ${properValue[i]}"
 				echo $replaceeText >> "$directory"
+			fi
+
 			fi
 	
 		else
 			if [[ "$setValue" != "${properValue[i]}" && $root -eq 1 ]]; then
-				local confirm="n"
-				read -r -p "$check set as ${setValue}. Do you want to fix? (y/n)" confirm
-				if [[ "${confirm,,}" != "y" ]]; then 
-					log "$check value change aborted"
-					continue
+				if confirm "$check set as ${setValue}. Do you want to fix?" "Did not set $check!" ; then
+					local replacedText="$check $setValue"
+					local replaceeText="$check ${properValue[i]}"
+					log "$replacedText"
+					$(sed -i "s/$replacedText/$replaceeText/" $directory)
 				fi
-
-				local replacedText="$check $setValue"
-				local replaceeText="$check ${properValue[i]}"
-				log "$replacedText"
-				$(sed -i "s/$replacedText/$replaceeText/" $directory)
 
 
 
@@ -157,13 +162,10 @@ findMiscFiles() {
 }
 
 deleteUser() {
-	local confirm="n"
-	read -r -p "Are you sure you want to delete $1? (y/n) " confirm
+	local user=$1
 	log "Confirming Deletion" > /dev/null
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log "Delete Aborted"
+	if ! confirm "Are you sure you want to delete $user" "Did not delete $user!" ; then
 		return 1;
-		
 	fi
 	
 	log ""
@@ -171,7 +173,7 @@ deleteUser() {
 	log ""
 
 
-	if [[ "$1" == "$(logname)" ]]; then 
+	if [[ "$user" == "$(logname)" ]]; then 
 		 log "Not Deleting Current User"
 		return 1;
 	fi
@@ -179,60 +181,51 @@ deleteUser() {
 	log "Deleting User, probably."
 	log ""
 
-	if logAction sudo deluser --remove-home "$1"; then 
-		 log "User $1 Deleted."
+	if logAction sudo deluser --remove-home "$user"; then 
+		 log "User $user Deleted."
 	else
 		log "Command Failed."
 		return 1;
 
 	fi
+	
+	
 }
 
 demoteUser() {
-	local confirm="n"
-	read -r -p "Are you sure you want to demote $1? (y/n) " confirm
-	log "Confirming Demotion" > /dev/null
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log ""
-		log "Demotion Aborted"
-		log ""
+	local user=$1
+	if ! confirm "Are you sure you want to demote $user?" "Demotion Aborted!"; then
 		return 1;
-		
 	fi
-	
 	log ""
 	log "Demoting User, probably."
 	log ""
 
-	if logAction sudo deluser "$1" sudo; then 
-		log "User $1 Demoted."
+	if logAction sudo deluser "$user" sudo; then 
+		log "User $user Demoted."
 	else
 		log "Command Failed."
 		return 1;
 	fi
+	
 
 
 
 }
 
 promoteUser() {
-	local confirm="n"
-	read -r -p "Are you sure you want to promote $1? (y/n) " confirm
+	local user=$1
 	log "Confirming Promotion" > /dev/null
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log ""
-		log "Promotion Aborted"
-		log ""
-		return 1;
-		
+	if ! confirm "Are you sure you want to promote $user?" "Promotion Aborted!"; then
+		return 1
 	fi
-
+	
 	log ""
 	log "Promoting User, probably."
 	log ""
 
-	if logAction sudo usermod -aG sudo "$1"; then 
-		log "User "$1" Promoted."
+	if logAction sudo usermod -aG sudo "$user"; then 
+		log "User $user Promoted."
 	else
 		log "Command Failed."
 		return 1;
@@ -240,19 +233,17 @@ promoteUser() {
 
 
 
+
 }
 
 assignGroup () {
-	local confirm="n"
 	local groupname=""
-	read -r -p "Are you sure you want to assign a new group to $1? (y/n) " confirm
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log ""
-		log "Assignment Aborted"
-		log ""
-		return 1;
-		
+	local user=$1
+	log "Confirming Group Assignment!" > /dev/null
+	if ! confirm "Are you sure you want to assign a group to $user?" "Assignment Aborted!"; then
+		return 1
 	fi
+	
 
 	read -r -p "Group name: " groupname
 
@@ -300,16 +291,13 @@ assignGroup () {
 }
 
 changePassword() {
-	local confirm="n" password
-	read -r -p "Are you sure you want to change password of $1? (y/n) " confirm
-	if [[ "${confirm,,}" != "y" ]]; then 
-		log ""
-		log "Password Change Aborted"
-		log ""
-		return 1;
-		
+	local user=$1
+
+	if ! confirm "Are you sure you want to change passwd of $user?" "Password Change Aborted!"; then
+		return 1
 	fi
-	if logAction sudo passwd "$1"; then 
+	
+	if logAction sudo passwd "$user"; then 
 		log "Password Changed Successfully!"
 	else
 		log "Password Change Failed"
@@ -437,7 +425,6 @@ hardenUbuntu () {
 
 }
 
-checkSSH
-
+printUsers
 
 
