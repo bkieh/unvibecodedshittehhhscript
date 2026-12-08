@@ -31,6 +31,71 @@ passwordPolicy () {
 			fi
 	fi
 
+	
+
+
+
+
+}
+
+checkSSH () {
+	local directory="/etc/ssh/sshd_config"
+	if [[ -f "$directory" ]]; then
+		local setValue="false"
+		local checks=("LoginGraceTime" "PermitRootLogin" "Protocol" "PermitEmptyPasswords" "PasswordAuthentication" "X11Forwarding" "UsePam" "UsePrivilegeSeparation")
+		local properValue=("60" "no" "2" "no" "yes" "no" "yes" "yes")
+		local length=${#checks[@]}
+	for ((i = 0; i < length; i++)); do
+		local check=${checks[i]}
+		setValue=$(awk -v k="$check" '$1 == k {print $2; exit}'  "$directory")
+		if [[ -z "$setValue" ]]; then
+			log "$check not set."
+			if [[ $root -eq 1 ]]; then
+			local confirm="n"
+			read -r -p "$check set as ${setValue}. Do you want to fix? (y/n)" confirm
+				if [[ "${confirm,,}" != "y" ]]; then 
+					log "$check value change aborted"
+					continue
+				fi
+
+				local replaceeText="$check ${properValue[i]}"
+				echo $replaceeText >> "$directory"
+			fi
+	
+		else
+			if [[ "$setValue" != "${properValue[i]}" && $root -eq 1 ]]; then
+				local confirm="n"
+				read -r -p "$check set as ${setValue}. Do you want to fix? (y/n)" confirm
+				if [[ "${confirm,,}" != "y" ]]; then 
+					log "$check value change aborted"
+					continue
+				fi
+
+				local replacedText="$check $setValue"
+				local replaceeText="$check ${properValue[i]}"
+				log "$replacedText"
+				$(sed -i "s/$replacedText/$replaceeText/" $directory)
+
+
+
+
+			else
+				log "$check set as ${setValue}"
+			fi
+
+		fi
+	done
+		
+
+		fi
+}
+
+deletePossibleBadShit() {
+	dpkg -l | grep -i game
+
+
+	
+	
 
 }
 
@@ -372,15 +437,7 @@ hardenUbuntu () {
 
 }
 
-if [[ "$linux_version" = "Linux Mint" ]]
-then
-	hardenLinuxMint
-else
-	passwordPolicy
-	update
-fi
-
-
+checkSSH
 
 
 
