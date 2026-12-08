@@ -142,14 +142,10 @@ logAction() {
 }
 
 findMiscFiles() {
-	local confirm="n"
 	if [ $root -eq 1 ]; then 
 		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) > /dev/null
-		read -r -p "Do you want to delete all misc files? (y/n) " confirm
-		if [[ "${confirm,,}" != "y" ]]; then 
-			log "Delete Aborted"
-			return 1;
-		
+		if ! confirm "Do you want to delete all misc files? " "Delete Aborted"; then
+					return 1;
 		fi
 		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete > /dev/null
 	else
