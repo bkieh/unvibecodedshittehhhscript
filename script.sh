@@ -143,15 +143,15 @@ logAction() {
 
 findMiscFiles() {
 	if [ $root -eq 1 ]; then 
-		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) > /dev/null
+		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) 2> /dev/null
 		if ! confirm "Do you want to delete all misc files? " "Delete Aborted"; then
 					return 1;
 		fi
-		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete > /dev/null
+		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete 2> /dev/null
 	else
 		log "Since script is not running as root, no deletion of mp3s outside of this user!"
 
-		logAction find /home -name "*.mp3" -o -name "*.mp4"
+		logAction find /home -name "*.mp3" -o -name "*.mp4" 2> /dev/null
 
 		log "Locations Logged!"
 	fi
