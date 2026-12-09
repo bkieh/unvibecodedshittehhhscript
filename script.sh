@@ -95,6 +95,20 @@ checkSSH () {
 		fi
 }
 
+enableUFW() {
+	if ! command -v ufw >/dev/null; then
+		if ! confirm "Do you want UFW installed?" "UFW installation aborted."; then
+			return 1;
+		fi
+		sudo apt-get install -y ufw 2>&1
+		
+	fi
+	log "enabling UFW"
+	sudo ufw --force enable 2>&1
+
+
+}
+
 deletePossibleBadShit() {
 	dpkg -l | grep -i game
 
@@ -421,6 +435,6 @@ hardenUbuntu () {
 
 }
 
-printUsers
+
 
 
