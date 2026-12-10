@@ -117,7 +117,7 @@ deletePossibleBadShit() {
 	local actualPKGstuff=()
 
 	for package in "${possiblePKGStuff[@]}"; do
-		if $(yay -Q | grep -E -i "$package"); then 
+		if $(dpkg -l | grep -E -i "$package"); then 
 			actualPKGstuff += $package
 		fi
 
