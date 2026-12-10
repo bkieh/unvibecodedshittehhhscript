@@ -110,7 +110,51 @@ enableUFW() {
 }
 
 deletePossibleBadShit() {
-	dpkg -l | grep -i game
+
+
+	local possiblePKGStuff=("AisleRiot" "Apache2" "netcat" "wireshark" "vsftpd" "ftp|tftpd" "x11vnc|tightvncserver" "nfs-kernel-server" "snmp" "postfix|sendmail" "xinetd")
+
+	local actualPKGstuff=()
+
+	for package in "${possiblePKGStuff[@]}" do
+		if $(dkpg -l | grep -q -E -i "$package"); then 
+			actualPKGstuff += ("$package");
+		fi
+
+	done
+	for package in "${possiblePKGStuff[@]}" do
+		local PID=""
+		if [[ $root -eq 1 ]]; then
+			if ! confirm "do You want to delete $package?" "Deletion aborted"; then
+				continue;
+			fi
+			case "$package" in
+				postfix|sendmail)
+					apt-get autoremove -y --purge postfix sendmail
+					;;
+				ftp|tftpd)
+					PID = `pgrep vsftpd`
+					sed -i 's/^/#/' /etc/vsftpd.conf
+					kill $PID
+					apt-get autoremove -y --purge vsftpd ftp
+					;;
+				x11vnc|tightvncserver)
+					apt-get autoremove -y --purge x11vnc tightvncserver 
+					;;
+				*)
+					sudo apt-get autoremove -y --purge "$package"
+					;;
+
+
+
+		else
+
+		fi
+
+	done
+
+	
+	
 
 
 	
@@ -161,10 +205,10 @@ findMiscFiles() {
 		if ! confirm "Do you want to delete all misc files? " "Delete Aborted"; then
 					return 1;
 		fi
-		mapfile -d $'\0' miscFiles < <(find /home -name "*.mp3" -o -name "*.mp4" -o -name "*.flac" -o -name "*.wav")
+		mapfile -d $'\0' miscFiles < <(find /home -name "*.mp3" -o -name "*.mp4" -o -name "*.flac" -o -name "*.wav" -print0)
 		for file in "${miscFiles[@]}"; do
-			if ! confirm "Do you want to delete ${file}? " "Deletion Aborted"; then
-				return 1;
+			if ! confirm "Do you want to delete ${file}? " "Did not delete ${file}"; then
+				continue
 			else 
 				sudo rm "$file"
 			fi
