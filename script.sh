@@ -226,6 +226,45 @@ findMiscFiles() {
 	fi
 }
 
+sysEdit () {
+	##Disables IPv6
+	sed -i '$a net.ipv6.conf.all.disable_ipv6 = 1' /etc/sysctl.conf 
+	sed -i '$a net.ipv6.conf.default.disable_ipv6 = 1' /etc/sysctl.conf
+	sed -i '$a net.ipv6.conf.lo.disable_ipv6 = 1' /etc/sysctl.conf 
+
+	##Disables IP Spoofing
+	sed -i '$a net.ipv4.conf.all.rp_filter=1' /etc/sysctl.conf
+
+	##Disables IP source routing
+	sed -i '$a net.ipv4.conf.all.accept_source_route=0' /etc/sysctl.conf
+
+	##SYN Flood Protection
+	sed -i '$a net.ipv4.tcp_max_syn_backlog = 2048' /etc/sysctl.conf
+	sed -i '$a net.ipv4.tcp_synack_retries = 2' /etc/sysctl.conf
+	sed -i '$a net.ipv4.tcp_syn_retries = 5' /etc/sysctl.conf
+	sed -i '$a net.ipv4.tcp_syncookies=1' /etc/sysctl.conf
+
+	##IP redirecting is disallowed
+	sed -i '$a net.ipv4.ip_foward=0' /etc/sysctl.conf
+	sed -i '$a net.ipv4.conf.all.send_redirects=0' /etc/sysctl.conf
+	sed -i '$a net.ipv4.conf.default.send_redirects=0' /etc/sysctl.conf
+
+	sysctl -p
+	pause
+
+	## Taken from @ponkio!
+
+
+}
+
+secureShadow() {
+echo "$LogTime uss: [$UserName]# Securing /etc/shadow..." >> output.log
+	chmod 640 /etc/shadow
+
+	ls -l /etc/shadow
+	pause
+}
+
 deleteUser() {
 	local user=$1
 	log "Confirming Deletion" > /dev/null
@@ -256,6 +295,8 @@ deleteUser() {
 	
 	
 }
+
+
 
 demoteUser() {
 	local user=$1
