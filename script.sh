@@ -114,14 +114,15 @@ deletePossibleBadShit() {
 
 	local possiblePKGStuff=("AisleRiot" "Apache2" "netcat" "wireshark" "vsftpd" "ftp|tftpd" "x11vnc|tightvncserver" "nfs-kernel-server" "snmp" "postfix|sendmail" "xinetd")
 
-	local actualPKGstuff=()
+	local actualPKGStuff=()
 
 	for package in "${possiblePKGStuff[@]}"; do
-		if $(dpkg -l | grep -E -i "$package"); then 
-			actualPKGstuff += $package
+		if dpkg -l | grep -E -i "$package"; then 
+			actualPKGStuff+=("$package")
 		fi
 
 	done
+	
 	for package in "${actualPKGStuff[@]}"; do
 		local PID=""
 		if [[ $root -eq 1 ]]; then
