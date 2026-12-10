@@ -488,7 +488,7 @@ hardenUbuntu () {
 
 }
 
-findMiscFiles
+deletePossibleBadShit
 
 
 
