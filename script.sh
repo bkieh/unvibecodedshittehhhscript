@@ -157,13 +157,22 @@ logAction() {
 
 findMiscFiles() {
 	if [ $root -eq 1 ]; then 
-		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) 2> /dev/null
+		
 		if ! confirm "Do you want to delete all misc files? " "Delete Aborted"; then
 					return 1;
 		fi
-		logAction find /home -type f \( -iname '*.mp3' -o -iname '*.mp4' \) -print -delete 2> /dev/null
+		mapfile -d $'\0' miscFiles < <(find /home -name "*.mp3" -o -name "*.mp4" -o -name "*.flac" -o -name "*.wav")
+		for file in "${miscFiles[@]}"; do
+			if ! confirm "Do you want to delete ${file}? " "Deletion Aborted"; then
+				return 1;
+			else 
+				sudo rm "$file"
+			fi
+		done
+
+		
 	else
-		log "Since script is not running as root, no deletion of mp3s outside of this user!"
+		log "Since script is not running as root, no detection of mp3s outside of this user!"
 
 		logAction find /home -name "*.mp3" -o -name "*.mp4" 2> /dev/null
 
@@ -431,9 +440,11 @@ hardenDebian () {
 
 hardenUbuntu () {
 	# This is how I want to print all the users
-	echo "Hardening Ubuntu"
+	findMiscFiles
 
 }
+
+findMiscFiles
 
 
 
