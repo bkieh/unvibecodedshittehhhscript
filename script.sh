@@ -116,13 +116,13 @@ deletePossibleBadShit() {
 
 	local actualPKGstuff=()
 
-	for package in "${possiblePKGStuff[@]}" do
-		if $(dkpg -l | grep -q -E -i "$package"); then 
-			actualPKGstuff += ("$package");
+	for package in "${possiblePKGStuff[@]}"; do
+		if $(dpkg -l | grep -q -E -i "$package"); then 
+			actualPKGstuff += "$package"
 		fi
 
 	done
-	for package in "${possiblePKGStuff[@]}" do
+	for package in "${actualPKGStuff[@]}"; do
 		local PID=""
 		if [[ $root -eq 1 ]]; then
 			if ! confirm "do You want to delete $package?" "Deletion aborted"; then
@@ -144,11 +144,12 @@ deletePossibleBadShit() {
 				*)
 					sudo apt-get autoremove -y --purge "$package"
 					;;
+				esac
 
 
 
 		else
-
+			echo "done"
 		fi
 
 	done
