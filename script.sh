@@ -112,12 +112,12 @@ enableUFW() {
 deletePossibleBadShit() {
 
 
-	local possiblePKGStuff=("AisleRiot" "Apache2" "netcat" "wireshark" "vsftpd" "ftp|tftpd" "x11vnc|tightvncserver" "nfs-kernel-server" "snmp" "postfix|sendmail" "xinetd")
+	local possiblePKGStuff=("aisleriot" "apache2" "netcat" "wireshark" "vsftpd" "ftp" "tftpd" "x11vnc" "tightvncserver" "nfs-kernel-server" "snmp" "postfix" "sendmail" "xinetd")
 
 	local actualPKGStuff=()
 
 	for package in "${possiblePKGStuff[@]}"; do
-		if dpkg -l | grep -E -i "$package"; then 
+		if dpkg -l | grep -i "$package"; then 
 			actualPKGStuff+=("$package")
 		fi
 
@@ -129,23 +129,7 @@ deletePossibleBadShit() {
 			if ! confirm "do You want to delete $package?" "Deletion aborted"; then
 				continue;
 			fi
-			case "$package" in
-				postfix|sendmail)
-					apt-get autoremove -y --purge postfix sendmail
-					;;
-				ftp|tftpd)
-					PID = `pgrep vsftpd`
-					sed -i 's/^/#/' /etc/vsftpd.conf
-					kill $PID
-					apt-get autoremove -y --purge vsftpd ftp
-					;;
-				x11vnc|tightvncserver)
-					apt-get autoremove -y --purge x11vnc tightvncserver 
-					;;
-				*)
-					sudo apt-get autoremove -y --purge "$package"
-					;;
-				esac
+			apt-get autoremove -y --purge "$package"
 
 
 
