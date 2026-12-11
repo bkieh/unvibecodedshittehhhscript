@@ -18,25 +18,20 @@ echo " " | tee -a "$LOGFILE" > /dev/null
 echo " " | tee -a "$LOGFILE" > /dev/null
 echo " " | tee -a "$LOGFILE" > /dev/null
 
-passwordPolicy () {
-	if [[ -f "/etc/pam.d/common-password" ]]; then
-			if grep -qE '^[^#]minlen=12([^0-9]|$)' etc/pam.d/common-password; then
-				log "Minimum password length set!"
-			else
-				if [ root -eq 1 ]; then
-					log "pam.d/common-password probably does not exist"
-				else
-					log "pam.d/common-password probably doesn't exist, or maybe root has something to do with it."
-				fi
-			fi
+writeLine () {
+	local file="$1"
+	local key="$2"
+	local line="$3"
+
+	if grep -E "$key" $file | grep -qv "#"; then
+		sed -i -E "/^[^#]/s/.*$key.*/$line/" "$file"
+
+	else
+		echo $line >> $file
 	fi
 
-	
-
-
-
-
 }
+
 
 confirm () {
 	local prompt="$1"
@@ -50,6 +45,88 @@ confirm () {
 				return 0
 
 }
+
+theFightAgainstPolicy() {
+	cp -pn /etc/pam.d/common-auth /etc/pam.d/common-auth.bak
+	cp -pn /etc/pam.d/common-password /etc/pam.d/common-password.bak
+
+	if confirm "Do you want to write into login.defs?" "Write Aborted."; then
+	writeLine "/etc/login.defs" "PASS_MIN_DAYS" "PASS_MIN_DAYS\t7"
+	nano /etc/login.defs
+	fi
+
+	if  confirm "Do you want to edit /etc/pam.d/common-password?" "Write aborted!"; then
+	if [[ -f "/etc/pam.d/common-password" ]]; then
+		if ! grep -qE "password[[:space:]]*requisite[[:space:]]*pam_pwquality.so" /etc/pam.d/common-password; then
+			echo "password		requisite		 pam_pwquality.so	 retry=3	 minlen=12" >> /etc/pam.d/common-password
+		else
+			sed -i "s/password[[:space:]]*requisite[[:space:]]*pam_pwquality.so.*/\tpassword\trequisite\\tpassword\trequisite.\tpassword\trequisite\tpam_pwquality.so\tretry=3\tminlen=12/" test.txt
+		fi
+		nano /etc/pam.d/common-password
+
+
+	else
+		apt install libpam-pwquality -y
+	fi
+	fi
+	
+	if confirm "Do you want to create faillock?" "Faillock creation aborted."; then
+	local faillock="/usr/share/pam-configs/faillock"
+	if ! [[ -f "$faillock" ]]; then
+		touch "$faillock"
+		echo "Name: Lockout on failed logins" >> "$faillock"
+		echo "Default: no" >> "$faillock"
+		echo "Priority: 0" >> "$faillock"
+		echo "Auth-Type: Primary" >> "$faillock"
+		echo "Auth:" >> "$faillock"
+		echo "	[default=die]		pam_faillock.so authfail" >> "$faillock"
+	fi
+		
+	local faillock_reset="/usr/share/pam-configs/faillock_reset"
+	if ! [[ -f "$faillock_reset" ]]; then
+		touch "$faillock_reset"
+		echo "Name: Reset lockout on success" >> "$faillock_reset" 	
+		echo "Default: no" >> "$faillock_reset" 
+		echo "Priority: 0" >> "$faillock_reset"
+		echo "Auth-Type: Additional" >> "$faillock_reset" 
+		echo "Auth:" >> "$faillock_reset" 
+		echo "	required	pam_faillock.so authsucc" >> "$faillock_reset"
+
+
+
+	fi
+	local faillock_notify="/usr/share/pam-configs/faillock_notify"
+	if ! [[ -f "$faillock_notify" ]]; then
+		touch "$faillock_notify"
+		echo "Name: Notify on account lockout" >> "$faillock_notify"
+		echo "Default: no" >> "$faillock_notify"
+		echo "Priority: 1024" >> "$faillock_notify" 
+		echo "Auth-Type: Primary" >> "$faillock_notify" 
+		echo "Auth:" >> "$faillock_notify" 
+		echo "	required		pam_faillock.so preauth" >> "$faillock_notify" 
+
+	fi
+		 
+	pam-auth-update --enable faillock faillock_notify faillock_reset
+	if confirm "Do you want to edit common-auth?" "Write cancelled."; then
+	if [[ -f "/etc/pam.d/common-auth" ]]; then
+		sed -i -E 's/[[:space:]]+nullok(_secure)?//g' /etc/pam.d/common-auth
+
+	fi
+	fi
+fi
+
+
+
+	
+
+	
+
+
+
+
+}
+
 
 checkSSH () {
 	local directory="/etc/ssh/sshd_config"
@@ -112,7 +189,7 @@ enableUFW() {
 deletePossibleBadShit() {
 
 
-	local possiblePKGStuff=("aisleriot" "apache2" "netcat" "wireshark" "vsftpd" "ftp" "tftpd" "x11vnc" "tightvncserver" "nfs-kernel-server" "snmp" "postfix" "sendmail" "xinetd")
+	local possiblePKGStuff=("aisleriot" "apache2" "netcat" "wireshark" "vsftpd" "ftp" "tftpd" "x11vnc" "tightvncserver" "nfs-kernel-server" "snmp" "postfix" "sendmail" "xinetd" "ncat" "nmap" "zenmap" "john" "hydra" "metasploit-framework" "tshark" "aircrack-ng" "nikto" "sqlmap" "hashcat" "medusa" "ophcrack" "kismet" "ettercap" "tcpdump" "dsniff" "fcrackzip")
 
 	local actualPKGStuff=()
 
@@ -139,8 +216,13 @@ deletePossibleBadShit() {
 
 	done
 
-	
-	
+	if confirm "Do you want to enter crontab and check for netcat backdoors? (usually has nc in the name)" "Crontab aborted."; then
+		sudo crontab -l
+	fi
+
+
+
+		
 
 
 	
@@ -211,34 +293,67 @@ findMiscFiles() {
 }
 
 sysEdit () {
-	##Disables IPv6
-	sed -i '$a net.ipv6.conf.all.disable_ipv6 = 1' /etc/sysctl.conf 
-	sed -i '$a net.ipv6.conf.default.disable_ipv6 = 1' /etc/sysctl.conf
-	sed -i '$a net.ipv6.conf.lo.disable_ipv6 = 1' /etc/sysctl.conf 
+	[[ $root -eq 1 ]] || { log "Not root, skipping systemctl config."; return 1; }
+	cp -pn /etc/sysctl.conf sysctl.conf.bak
 
-	##Disables IP Spoofing
-	sed -i '$a net.ipv4.conf.all.rp_filter=1' /etc/sysctl.conf
+	local settings=(
+		"net.ipv6.conf.all.disable_ipv6 = 1"
+		"net.ipv6.conf.default.disable_ipv6 = 1"
+		"net.ipv6.conf.lo.disable_ipv6 = 1"
+		## IPv6 Disable
+		"net.ipv4.conf.all.rp_filter = 1"
+		## no more spoofing in LA, please baby no more spoofing in LA
+		"net.ipv4.conf.all.accept_source_route = 0"
+		## new routa new routa it came with the blick
+		"net.ipv4.tcp_max_syn_backlog = 2048"
+		"net.ipv4.tcp_synack_retries = 2"
+		"net.ipv4.tcp_syn_retries = 5"
+		"net.ipv4.tcp_syncookies = 1"
+		## Halo Flood Plottwist
+		"net.ipv4.ip_forward = 0"
+		"net.ipv4.conf.all.send_redirects = 0"
+		"net.ipv4.conf.default.send_redirects = 0"
+		#Talking to a IP redirect - OSAMASON Flex Music
+	)
 
-	##Disables IP source routing
-	sed -i '$a net.ipv4.conf.all.accept_source_route=0' /etc/sysctl.conf
+	for setting in "${settings[@]}"; do
+		writeLine "/etc/sysctl.conf" "${setting%% *}" "$setting"
+	done
 
-	##SYN Flood Protection
-	sed -i '$a net.ipv4.tcp_max_syn_backlog = 2048' /etc/sysctl.conf
-	sed -i '$a net.ipv4.tcp_synack_retries = 2' /etc/sysctl.conf
-	sed -i '$a net.ipv4.tcp_syn_retries = 5' /etc/sysctl.conf
-	sed -i '$a net.ipv4.tcp_syncookies=1' /etc/sysctl.conf
-
-	##IP redirecting is disallowed
-	sed -i '$a net.ipv4.ip_foward=0' /etc/sysctl.conf
-	sed -i '$a net.ipv4.conf.all.send_redirects=0' /etc/sysctl.conf
-	sed -i '$a net.ipv4.conf.default.send_redirects=0' /etc/sysctl.conf
-
-	sysctl -p
-	pause
-
-	## Taken from @ponkio!
+	log "wrote rules to /etc/sysctl."
+	sysctl --system
 
 
+
+
+
+	
+
+}
+loginConf() {
+	[[ $root -eq 1 ]] || { log "Not root, skipping login config."; return 1; }
+	#sayso says check root
+	printf 'TMOUT=900\nreadonly TMOUT\nexport TMOUT\n' > /etc/profile.d/autologout.sh
+
+	if [[ -d /etc/lightdm ]]; then
+		mkdir -p /etc/lightdm/lightdm.conf.d
+		local conf=/etc/lightdm/lightdm.conf.d/50-hardening.conf
+		[[ -f "$conf" ]] || echo "[Seat:*]" > "$conf"
+
+		local settings=(
+			"allow-guest=false"
+			"greeter-hide-users=true"
+			"greeter-show-manual-login=true"
+			"autologin-guest=false"
+			"autologin-user="
+		)
+		local s
+		for s in "${settings[@]}"; do
+			writeLine "$conf" "${s%%=*}" "$s"
+		done
+		log "lightdm drop-in:"
+		tee -a "$LOGFILE" < "$conf"
+	fi
 }
 
 secureShadow() {
@@ -515,7 +630,7 @@ hardenUbuntu () {
 
 }
 
-deletePossibleBadShit
+theFightAgainstPolicy
 
 
 
