@@ -216,9 +216,7 @@ deletePossibleBadShit() {
 
 	done
 
-	if confirm "Do you want to enter crontab and check for netcat backdoors? (usually has nc in the name)" "Crontab aborted."; then
-		sudo crontab -l
-	fi
+	
 
 
 
@@ -227,6 +225,44 @@ deletePossibleBadShit() {
 
 	
 	
+
+}
+
+checkCronTabs() {
+if ! confirm "Do you want to enter crontab and check for netcat backdoors? (usually has nc in the name)" "Crontab aborted."; then
+	return 1
+fi
+	local user out sysprog
+
+		if [ $root -eq 1 ]; then 
+			while IFS=: read -r user _ uid _ <&3; do
+				out=$(crontab -l -u "$user" 2>/dev/null)
+				log "crontab for $user"
+				printf '%s\n' "$out" | tee -a "$LOGFILE"
+			done 3< /etc/passwd
+			
+		else 
+				out = $(crontab -l -u "$user")
+				log "crontab for $user"
+				printf '%s\n' "$out" | tee -a "$LOGFILE"
+				log "Can only do self because no root!"
+		fi
+
+			log "System cron entries: "
+			for sysprog in /etc/crontab /etc/cron.d*; do
+				[[ -f "$sysprog" ]] || continue
+				log "== $sysprog"
+				grep -vE '^[[:space:]]*(#|$)' "$f" | tee -a "$LOGFILE"
+			done
+
+			log "Suspicious patterns:"
+			grep -rEn '(^|[^[:alnum:]])(nc|ncat|netcat|socat)([^[:alnum:]]|$)|/dev/tcp|mkfifo|bash -i' \
+				/etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly /var/spool/cron \
+				2>/dev/null | tee -a "$LOGFILE"
+
+
+	
+
 
 }
 
@@ -361,7 +397,6 @@ echo "$LogTime uss: [$UserName]# Securing /etc/shadow..." >> output.log
 	chmod 640 /etc/shadow
 
 	ls -l /etc/shadow
-	pause
 }
 
 deleteUser() {
@@ -630,7 +665,7 @@ hardenUbuntu () {
 
 }
 
-theFightAgainstPolicy
+checkCronTabs
 
 
 
